@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>If Earth Stopped — Interactive Demo</title>
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js"
+      integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi"
+      crossorigin="anonymous"
+    ></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f7f8fb;
+        --panel: #ffffff;
+        --border: #e1e5ec;
+        --text: #1a1a2e;
+        --muted: #6b7180;
+        --accent: #2d5cf0;
+        --accent-soft: #eef2ff;
+        --warn: #c8531e;
+        --canvas-bg: #05060a;
+        --hud-bg: rgba(8, 12, 24, 0.7);
+        --hud-fg: #e8ecf3;
+        --hud-muted: #9aa6b8;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+      .container { max-width: 980px; margin: 0 auto; padding: 20px 18px 32px; }
+      header { margin-bottom: 14px; }
+      header h1 { margin: 0 0 4px; font-size: 1.45rem; letter-spacing: -0.01em; }
+      header p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+      .stage-wrap {
+        position: relative; background: var(--canvas-bg); border-radius: 12px; overflow: hidden;
+        box-shadow: 0 2px 14px rgba(20, 30, 60, 0.06), 0 0 0 1px var(--border);
+      }
+      canvas#stage { display: block; width: 100%; height: 460px; }
+      .hud {
+        position: absolute; top: 12px; left: 12px; color: var(--hud-fg); background: var(--hud-bg);
+        padding: 10px 12px; border-radius: 8px; font-size: 0.78rem; line-height: 1.55;
+        font-variant-numeric: tabular-nums; min-width: 200px;
+        border: 1px solid rgba(255,255,255,0.08);
+      }
+      .hud .row { display: flex; justify-content: space-between; gap: 14px; }
+      .hud .lbl { color: var(--hud-muted); }
+      .legend {
+        position: absolute; bottom: 12px; right: 12px; color: var(--hud-fg); background: var(--hud-bg);
+        padding: 8px 10px; border-radius: 8px; font-size: 0.72rem; line-height: 1.45;
+        border: 1px solid rgba(255,255,255,0.08); max-width: 200px;
+      }
+      .legend strong { color: #cfdfff; }
+      .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 12px; justify-content: center; }
+      .btn {
+        appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+        padding: 8px 14px; border-radius: 8px; font-size: 0.88rem; cursor: pointer; font-weight: 500;
+        transition: background 0.12s ease, border-color 0.12s ease, transform 0.04s ease;
+      }
+      .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+      .btn:active { transform: translateY(1px); }
+      .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .btn.primary:hover { background: #1c4ad4; border-color: #1c4ad4; }
+      .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
+      @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+      .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+      .card h3 { margin: 0 0 6px; font-size: 0.95rem; color: var(--accent); }
+      .card p { margin: 0; font-size: 0.88rem; line-height: 1.5; color: #333; }
+      .formula { font-family: ui-monospace, "SF Mono", Menlo, monospace; background: #f0f3f9; padding: 1px 6px; border-radius: 3px; font-size: 0.85em; }
+      .chart-card { padding: 10px 12px; }
+      .chart-card h3 { margin: 0 0 4px; font-size: 0.92rem; color: var(--accent); }
+      .chart-card .chart-host { position: relative; height: 180px; }
+      .small-note { color: var(--muted); font-size: 0.78rem; margin-top: 12px; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>If Earth Stopped — Interactive Demo</h1>
+        <p>Top-down view (north pole pointing out of the screen). Markers on the surface represent buildings / objects bonded to the crust. When the planet stops, Newton's first law takes over.</p>
+      </header>
+
+      <div class="stage-wrap">
+        <canvas id="stage" width="940" height="460"></canvas>
+        <div class="hud" aria-live="polite">
+          <div class="row"><span class="lbl">Scenario</span><span id="hud-scen">idle</span></div>
+          <div class="row"><span class="lbl">Sim time</span><span id="hud-time">0.00 s</span></div>
+          <div class="row"><span class="lbl">Rotation ω</span><span id="hud-omega">7.292e-5 rad/s</span></div>
+          <div class="row"><span class="lbl">Orbital v</span><span id="hud-orbital">29.78 km/s</span></div>
+          <div class="row"><span class="lbl">Equator v_tan</span><span id="hud-vtan">465 m/s</span></div>
+          <div class="row"><span class="lbl">KE (rot)</span><span id="hud-ke-rot">2.14e29 J</span></div>
+          <div class="row"><span class="lbl">Atm. shear</span><span id="hud-shear">0 m/s</span></div>
+          <div class="row"><span class="lbl">Active markers</span><span id="hud-active">120</span></div>
+        </div>
+        <div class="legend">
+          <div><strong>●</strong> Surface markers</div>
+          <div><strong>→</strong> Released objects fly tangentially</div>
+          <div><strong>☀</strong> Sun (gravity well after stop-revolution)</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" data-act="stop-rot">Stop rotation</button>
+        <button class="btn"          data-act="stop-orb">Stop revolution</button>
+        <button class="btn"          data-act="stop-both">Stop both</button>
+        <button class="btn"          data-act="kick">Momentum kick (2×)</button>
+        <button class="btn"          data-act="reset">Reset</button>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3 id="ex-title">Idle — Earth as we know it</h3>
+          <p id="ex-body">Earth spins once per sidereal day (≈ 23 h 56 m) and orbits the Sun at ~29.8 km/s. The colored markers on the surface stand in for buildings and structures bonded to the crust. Pick a scenario above to break the system.</p>
+        </div>
+        <div class="card chart-card">
+          <h3>Atmospheric shear (m/s)</h3>
+          <div class="chart-host"><canvas id="chart"></canvas></div>
+        </div>
+      </div>
+
+      <p class="small-note">
+        Visualisation is exaggerated for clarity — the actual surface tangential velocity (~465 m/s) would carry a building only ~11 km of altitude in real Earth gravity, but here we use scaled values so the inertial release is visible in seconds. Real-world telemetry is reported in SI units in the HUD.
+      </p>
+    </div>
+
+    <script>
+    (() => {
+      // ==================================================================
+      // CONFIG
+      // ==================================================================
+      const PHYS = {
+        EARTH_RADIUS_M: 6.371e6,
+        EARTH_MOMENT_OF_INERTIA: 8.034e37,
+        EARTH_ANGULAR_SPEED: 7.2921159e-5,
+        EARTH_ORBITAL_SPEED_MS: 29_780,
+      };
+      const SIM = {
+        decelTime: 4.0,
+        momentumFactor: 2.0,
+        markerCount: 120,
+        markerSize: 6,
+        // Scene scale: pixels per "scene unit"
+        earthRadiusPx: 130,
+        sunRadiusPx: 38,
+        markerColors: ['#ff6f4a', '#ffaa3a', '#ffd166', '#94d2bd', '#6fb6ff', '#b48cff'],
+        // Physics (display units)
+        omegaIdle: 0.35,        // rad/s
+        orbitalOmegaIdle: 0.04, // rad/s
+        gravityScene: 90,       // px/s² toward earth centre after release
+        exaggeration: 1.65,     // multiplier on v = ω × r at release
+        sunVisualGM: 5_000_000,
+      };
+
+      const SCENARIO = { IDLE: 'idle', STOP_ROT: 'stop-rotation', STOP_ORB: 'stop-revolution', STOP_BOTH: 'stop-both', KICK: 'momentum-kick' };
+
+      const EXPLAIN = {
+        [SCENARIO.IDLE]:      { title: 'Idle — Earth as we know it',  body: 'Earth spins once per sidereal day (≈ 23 h 56 m) and orbits the Sun at ~29.8 km/s. The colored markers on the surface stand in for buildings bonded to the crust. Pick a scenario above to break the system.' },
+        [SCENARIO.STOP_ROT]:  { title: 'Rotation halted',              body: 'The crust decelerates to zero spin, but anything not bonded to bedrock keeps its tangential velocity. At the equator that\'s ~465 m/s eastward. Markers fly off ballistically (Newton\'s first law) and gravity arcs them back down to land at a new spot.' },
+        [SCENARIO.STOP_ORB]:  { title: 'Revolution halted',            body: 'With orbital velocity gone, only the Sun\'s gravity remains. Earth begins a free-fall toward the Sun (~65 days in reality, accelerated here). Day/night rotation is unaffected.' },
+        [SCENARIO.STOP_BOTH]: { title: 'Spin + orbit halted',          body: 'Both effects compound. Surface objects launch by inertia while Earth simultaneously falls toward the Sun. Released markers stay in absolute space and Earth slides out from under them.' },
+        [SCENARIO.KICK]:      { title: 'Momentum kick',                body: 'An impulsive 2× multiplier on angular velocity. The atmosphere has to catch up — winds proportional to the discrepancy. Released markers shoot off in the direction of the new rotation.' },
+      };
+
+      // ==================================================================
+      // CANVAS SETUP
+      // ==================================================================
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      function resize() {
+        const r = canvas.getBoundingClientRect();
+        canvas.width = Math.round(r.width * dpr);
+        canvas.height = Math.round(r.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      // ==================================================================
+      // STARFIELD (procedural — drawn once into an offscreen buffer)
+      // ==================================================================
+      const starOffscreen = document.createElement('canvas');
+      const starCtx = starOffscreen.getContext('2d');
+      function rebuildStars() {
+        starOffscreen.width = canvas.width;
+        starOffscreen.height = canvas.height;
+        starCtx.fillStyle = '#05060a';
+        starCtx.fillRect(0, 0, starOffscreen.width, starOffscreen.height);
+        const count = Math.floor((starOffscreen.width * starOffscreen.height) / 9000);
+        for (let i = 0; i < count; i++) {
+          const x = Math.random() * starOffscreen.width;
+          const y = Math.random() * starOffscreen.height;
+          const r = Math.random() * 1.4;
+          const alpha = 0.4 + Math.random() * 0.55;
+          starCtx.beginPath();
+          starCtx.arc(x, y, r, 0, Math.PI * 2);
+          starCtx.fillStyle = `rgba(${230 + Math.random()*25 | 0}, ${230 + Math.random()*25 | 0}, ${245 + Math.random()*10 | 0}, ${alpha})`;
+          starCtx.fill();
+        }
+      }
+      rebuildStars();
+      window.addEventListener('resize', rebuildStars);
+
+      // ==================================================================
+      // PROCEDURAL "CONTINENT" PATCHES (drawn on the Earth disc)
+      // ==================================================================
+      const CONTINENTS = (() => {
+        const blobs = [];
+        // 8 procedural blobs at fixed seeds for visual stability
+        const seeds = [
+          { lon: 0.10, lat: 0.30, r: 0.32 }, // North Atlantic blob (Europe-ish)
+          { lon: 0.20, lat: 0.05, r: 0.38 }, // Africa-ish
+          { lon: 0.42, lat: 0.35, r: 0.34 }, // Asia-ish
+          { lon: 0.48, lat: -0.20, r: 0.16 }, // Australia-ish
+          { lon: 0.70, lat: 0.35, r: 0.22 }, // N. Pacific
+          { lon: 0.80, lat: 0.25, r: 0.40 }, // N. America
+          { lon: 0.78, lat: -0.15, r: 0.30 }, // S. America
+          { lon: 0.50, lat: -0.55, r: 0.18 }, // Antarctica edge
+        ];
+        for (const s of seeds) {
+          blobs.push({
+            cx: Math.cos(s.lon * 2 * Math.PI),
+            cy: Math.sin(s.lon * 2 * Math.PI),
+            lat: s.lat,
+            r: s.r,
+          });
+        }
+        return blobs;
+      })();
+
+      // ==================================================================
+      // SIMULATION STATE
+      // ==================================================================
+      const state = {
+        scenario: SCENARIO.IDLE,
+        simTime: 0,
+        omega: SIM.omegaIdle,          // current angular velocity (rad/s in scene)
+        omegaInit: SIM.omegaIdle,
+        earthAngle: 0,                  // current rotation angle of Earth (rad)
+        orbitalSpeed: SIM.orbitalOmegaIdle,
+        orbitalInit: SIM.orbitalOmegaIdle,
+        // Earth's world position (relative to the canvas centre)
+        earthX: 0, earthY: 0,
+        earthVx: 0, earthVy: 0,
+        falling: false,
+        markers: [],
+        decelProgress: 0,
+        kickApplied: false,
+        history: [], // [{ t, shear }]
+      };
+
+      // Sun position (canvas-relative).  Earth starts left-of-centre, Sun right.
+      function getSunPos() {
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        return { x: w * 0.82, y: h * 0.5 };
+      }
+      function getEarthCenter() {
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        return { x: w * 0.32 + state.earthX, y: h * 0.5 + state.earthY };
+      }
+
+      function buildMarkers() {
+        const list = [];
+        // Distribute on the disc edge, slight latitude jitter for visual depth
+        for (let i = 0; i < SIM.markerCount; i++) {
+          const baseAngle = (i / SIM.markerCount) * 2 * Math.PI + Math.random() * 0.05;
+          const latOffset = (Math.random() - 0.5) * 0.15;   // small vertical offset
+          list.push({
+            // surface position in earth-local frame
+            baseAngle,
+            latOffset,
+            released: false,
+            // world-space position (computed each frame for stuck markers)
+            x: 0, y: 0,
+            vx: 0, vy: 0,
+            color: SIM.markerColors[i % SIM.markerColors.length],
+            scale: 0.85 + Math.random() * 0.4,
+          });
+        }
+        return list;
+      }
+      state.markers = buildMarkers();
+
+      // ==================================================================
+      // SCENARIO TRIGGERS
+      // ==================================================================
+      function trigger(action) {
+        if (action === 'reset') {
+          state.scenario = SCENARIO.IDLE;
+          state.simTime = 0;
+          state.omega = SIM.omegaIdle;
+          state.omegaInit = SIM.omegaIdle;
+          state.orbitalSpeed = SIM.orbitalOmegaIdle;
+          state.orbitalInit = SIM.orbitalOmegaIdle;
+          state.earthAngle = 0;
+          state.earthX = 0; state.earthY = 0;
+          state.earthVx = 0; state.earthVy = 0;
+          state.falling = false;
+          state.decelProgress = 0;
+          state.kickApplied = false;
+          state.history.length = 0;
+          state.markers = buildMarkers();
+          setExplain(SCENARIO.IDLE);
+          chart.data.labels = [];
+          chart.data.datasets[0].data = [];
+          chart.update('none');
+          return;
+        }
+        if (action === 'stop-rot')   state.scenario = SCENARIO.STOP_ROT;
+        if (action === 'stop-orb')   state.scenario = SCENARIO.STOP_ORB;
+        if (action === 'stop-both')  state.scenario = SCENARIO.STOP_BOTH;
+        if (action === 'kick')       state.scenario = SCENARIO.KICK;
+        state.simTime = 0;
+        state.omegaInit = state.omega;
+        state.orbitalInit = state.orbitalSpeed;
+        state.kickApplied = false;
+        if (state.scenario === SCENARIO.KICK) {
+          state.omega *= SIM.momentumFactor;
+          releaseAll(state.omega - state.omegaInit, 0.4);
+          state.kickApplied = true;
+        }
+        setExplain(state.scenario);
+      }
+
+      function releaseAll(omegaForRelease, fraction = 1.0) {
+        const ec = getEarthCenter();
+        const want = Math.floor(state.markers.length * fraction);
+        let n = 0;
+        for (const m of state.markers) {
+          if (n >= want) break;
+          if (m.released) continue;
+          // Marker's local angle on the surface
+          const surfaceAngle = m.baseAngle + state.earthAngle;
+          const r = SIM.earthRadiusPx;
+          const wx = ec.x + Math.cos(surfaceAngle) * r;
+          const wy = ec.y + Math.sin(surfaceAngle) * r * (1 + m.latOffset * 0.1);
+          // Tangential velocity = ω × r in 2D: perpendicular to the radius.
+          //   v = ω * r in magnitude, direction perpendicular to position (counter-clockwise positive)
+          const v = omegaForRelease * r * SIM.exaggeration;
+          m.vx = -Math.sin(surfaceAngle) * v;
+          m.vy =  Math.cos(surfaceAngle) * v;
+          m.x = wx; m.y = wy;
+          m.released = true;
+          n++;
+        }
+      }
+
+      // ==================================================================
+      // UPDATE
+      // ==================================================================
+      function update(dt) {
+        state.simTime += dt;
+        const scen = state.scenario;
+        const stoppingRot = scen === SCENARIO.STOP_ROT || scen === SCENARIO.STOP_BOTH;
+        const stoppingOrb = scen === SCENARIO.STOP_ORB || scen === SCENARIO.STOP_BOTH;
+
+        // Rotation deceleration
+        if (stoppingRot) {
+          const k = Math.min(1, state.simTime / SIM.decelTime);
+          const ease = 1 - Math.pow(1 - k, 3);
+          state.omega = state.omegaInit * (1 - ease);
+          if (!state.kickApplied && k > 0.20) {
+            releaseAll(state.omegaInit, 1.0);
+            state.kickApplied = true;
+          }
+        }
+        state.earthAngle += state.omega * dt;
+
+        // Orbital deceleration → fall
+        if (stoppingOrb && !state.falling) {
+          const k = Math.min(1, state.simTime / SIM.decelTime);
+          const ease = 1 - Math.pow(1 - k, 3);
+          state.orbitalSpeed = state.orbitalInit * (1 - ease);
+          if (k >= 1) state.falling = true;
+        }
+        if (state.falling) {
+          const sun = getSunPos();
+          const w = canvas.width / dpr; const h = canvas.height / dpr;
+          const ec = { x: w * 0.32 + state.earthX, y: h * 0.5 + state.earthY };
+          const dx = sun.x - ec.x;
+          const dy = sun.y - ec.y;
+          const r2 = dx * dx + dy * dy;
+          const r = Math.sqrt(r2) || 1;
+          const a = SIM.sunVisualGM / Math.max(r2, 1);
+          state.earthVx += (dx / r) * a * dt;
+          state.earthVy += (dy / r) * a * dt;
+          state.earthX += state.earthVx * dt;
+          state.earthY += state.earthVy * dt;
+        }
+
+        // Markers
+        const ec = getEarthCenter();
+        for (const m of state.markers) {
+          if (!m.released) {
+            // Stuck: world position from baseAngle + current earth rotation
+            const surfaceAngle = m.baseAngle + state.earthAngle;
+            const r = SIM.earthRadiusPx + m.latOffset * 4;
+            m.x = ec.x + Math.cos(surfaceAngle) * r;
+            m.y = ec.y + Math.sin(surfaceAngle) * r;
+          } else {
+            // Released: gravity toward live earth center, then integrate
+            const dx = ec.x - m.x;
+            const dy = ec.y - m.y;
+            const r = Math.hypot(dx, dy) || 1;
+            m.vx += (dx / r) * SIM.gravityScene * dt;
+            m.vy += (dy / r) * SIM.gravityScene * dt;
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            // Surface collision
+            const rNow = Math.hypot(m.x - ec.x, m.y - ec.y);
+            if (rNow < SIM.earthRadiusPx) {
+              const nx = (m.x - ec.x) / (rNow || 1);
+              const ny = (m.y - ec.y) / (rNow || 1);
+              m.x = ec.x + nx * SIM.earthRadiusPx;
+              m.y = ec.y + ny * SIM.earthRadiusPx;
+              // Re-attach to earth's frame at the new angle
+              const newAngle = Math.atan2(ny, nx);
+              m.baseAngle = newAngle - state.earthAngle;
+              m.latOffset = 0;
+              m.vx = 0; m.vy = 0;
+              m.released = false;
+            }
+          }
+        }
+
+        // Telemetry history
+        state.history.push({ t: state.simTime, shear: computeShear() });
+        if (state.history.length > 240) state.history.shift();
+      }
+
+      function computeShear() {
+        if (state.scenario === SCENARIO.STOP_ROT || state.scenario === SCENARIO.STOP_BOTH) {
+          const frac = state.omegaInit > 0 ? state.omega / state.omegaInit : 0;
+          return PHYS.EARTH_ANGULAR_SPEED * PHYS.EARTH_RADIUS_M * (1 - frac);
+        }
+        if (state.scenario === SCENARIO.KICK) {
+          return Math.abs(PHYS.EARTH_ANGULAR_SPEED * PHYS.EARTH_RADIUS_M * (SIM.momentumFactor - 1));
+        }
+        return 0;
+      }
+
+      // ==================================================================
+      // DRAW
+      // ==================================================================
+      function draw() {
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        // Background starfield
+        ctx.drawImage(starOffscreen, 0, 0, starOffscreen.width / dpr, starOffscreen.height / dpr);
+
+        // Sun
+        const sun = getSunPos();
+        const sunGrad = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, SIM.sunRadiusPx * 2.2);
+        sunGrad.addColorStop(0, '#fff2c0');
+        sunGrad.addColorStop(0.35, 'rgba(255, 210, 120, 0.6)');
+        sunGrad.addColorStop(1, 'rgba(255, 180, 100, 0)');
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath(); ctx.arc(sun.x, sun.y, SIM.sunRadiusPx * 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff5d0';
+        ctx.beginPath(); ctx.arc(sun.x, sun.y, SIM.sunRadiusPx, 0, Math.PI * 2); ctx.fill();
+
+        // Earth
+        const ec = getEarthCenter();
+        drawEarth(ec.x, ec.y, SIM.earthRadiusPx);
+
+        // Markers
+        for (const m of state.markers) {
+          drawMarker(m);
+        }
+
+        // Rotation arrow at top of Earth (only when ω is meaningful)
+        if (Math.abs(state.omega) > 0.01) {
+          drawRotationArrow(ec.x, ec.y - SIM.earthRadiusPx - 22, state.omega > 0);
+        }
+      }
+
+      function drawEarth(cx, cy, r) {
+        // Ocean disc with shading (terminator from sun direction)
+        const sun = getSunPos();
+        const sunDx = sun.x - cx;
+        const sunDy = sun.y - cy;
+        const sunDist = Math.hypot(sunDx, sunDy) || 1;
+        const lx = sunDx / sunDist; const ly = sunDy / sunDist;
+        const grad = ctx.createRadialGradient(cx + lx * r * 0.4, cy + ly * r * 0.4, r * 0.1, cx, cy, r * 1.05);
+        grad.addColorStop(0, '#3a7fbd');
+        grad.addColorStop(0.55, '#1f5587');
+        grad.addColorStop(0.9, '#0c2e4d');
+        grad.addColorStop(1, '#06182b');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+
+        // Procedural continents (rotated with earthAngle)
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+        for (const c of CONTINENTS) {
+          // Rotate the continent's longitude with the Earth
+          const ang = Math.atan2(c.cy, c.cx) + state.earthAngle;
+          const projX = Math.cos(ang) * r * 0.78;
+          const projY = c.lat * r * 0.85;
+          // Hide if on back side (positive projection toward viewer means visible disc)
+          if (Math.cos(ang) > 0.05) {
+            const baseGreen = '#3f8a4a';
+            const darkerGreen = '#28602f';
+            ctx.fillStyle = baseGreen;
+            ctx.beginPath();
+            ctx.ellipse(cx + projX, cy + projY, c.r * r * Math.cos(ang) * 0.95, c.r * r * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = darkerGreen;
+            ctx.beginPath();
+            ctx.ellipse(cx + projX - r * 0.04, cy + projY + r * 0.03, c.r * r * Math.cos(ang) * 0.55, c.r * r * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        // Cloud sheen overlay
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(cx - r * 0.2, cy - r * 0.45, r * 0.5, r * 0.18, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(cx + r * 0.3, cy + r * 0.35, r * 0.4, r * 0.14, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        // Terminator (night shadow)
+        const shadowGrad = ctx.createRadialGradient(cx - lx * r * 0.3, cy - ly * r * 0.3, r * 0.2, cx - lx * r * 1.2, cy - ly * r * 1.2, r * 1.2);
+        shadowGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        shadowGrad.addColorStop(0.6, 'rgba(0,0,0,0.3)');
+        shadowGrad.addColorStop(1, 'rgba(0,0,0,0.65)');
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+        ctx.fillStyle = shadowGrad;
+        ctx.fillRect(cx - r * 1.2, cy - r * 1.2, r * 2.4, r * 2.4);
+        ctx.restore();
+
+        // Outline
+        ctx.strokeStyle = 'rgba(140, 180, 230, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      function drawMarker(m) {
+        const size = SIM.markerSize * m.scale;
+        ctx.fillStyle = m.color;
+        ctx.strokeStyle = 'rgba(20, 30, 50, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.rect(m.x - size / 2, m.y - size / 2, size, size);
+        ctx.fill();
+        ctx.stroke();
+        // Trail for released markers
+        if (m.released) {
+          ctx.strokeStyle = m.color;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(m.x - m.vx * 0.05, m.y - m.vy * 0.05);
+          ctx.lineTo(m.x, m.y);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function drawRotationArrow(cx, cy, clockwise) {
+        ctx.strokeStyle = 'rgba(180, 210, 255, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, clockwise ? 0.3 : Math.PI - 0.3, clockwise ? Math.PI - 0.3 : 0.3, !clockwise);
+        ctx.stroke();
+        // arrow head
+        const angHead = clockwise ? Math.PI - 0.4 : 0.4;
+        const hx = cx + Math.cos(angHead) * 12;
+        const hy = cy + Math.sin(angHead) * 12;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + (clockwise ? -4 : 4), hy - 4);
+        ctx.lineTo(hx + (clockwise ? -1 : 1), hy + 4);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(180, 210, 255, 0.55)';
+        ctx.fill();
+      }
+
+      // ==================================================================
+      // HUD + EXPLAINER + CHART
+      // ==================================================================
+      const hud = {
+        scen: document.getElementById('hud-scen'),
+        time: document.getElementById('hud-time'),
+        omega: document.getElementById('hud-omega'),
+        orbital: document.getElementById('hud-orbital'),
+        vtan: document.getElementById('hud-vtan'),
+        keRot: document.getElementById('hud-ke-rot'),
+        shear: document.getElementById('hud-shear'),
+        active: document.getElementById('hud-active'),
+      };
+
+      function fmtE(v) {
+        if (!Number.isFinite(v) || v === 0) return '0';
+        const e = Math.floor(Math.log10(Math.abs(v)));
+        return `${(v / Math.pow(10, e)).toFixed(2)}e${e}`;
+      }
+
+      function updateHUD() {
+        const omegaFrac = state.omegaInit > 0 ? state.omega / state.omegaInit : 0;
+        const orbFrac = state.orbitalInit > 0 ? state.orbitalSpeed / state.orbitalInit : 0;
+        const realω = PHYS.EARTH_ANGULAR_SPEED * (state.scenario === SCENARIO.IDLE ? 1 : omegaFrac);
+        const realOrb = PHYS.EARTH_ORBITAL_SPEED_MS * (state.scenario === SCENARIO.IDLE ? 1 : orbFrac);
+        const realVtan = realω * PHYS.EARTH_RADIUS_M;
+        const keRot = 0.5 * PHYS.EARTH_MOMENT_OF_INERTIA * realω * realω;
+        const released = state.markers.filter(m => m.released).length;
+        const stuck = state.markers.length - released;
+
+        hud.scen.textContent = state.scenario;
+        hud.time.textContent = `${state.simTime.toFixed(2)} s`;
+        hud.omega.textContent = `${realω.toExponential(3)} rad/s`;
+        hud.orbital.textContent = `${(realOrb / 1000).toFixed(2)} km/s`;
+        hud.vtan.textContent = `${realVtan.toFixed(0)} m/s`;
+        hud.keRot.textContent = `${fmtE(keRot)} J`;
+        hud.shear.textContent = `${computeShear().toFixed(0)} m/s`;
+        hud.active.textContent = `${released} in flight · ${stuck} bonded`;
+      }
+
+      const explainTitle = document.getElementById('ex-title');
+      const explainBody = document.getElementById('ex-body');
+      function setExplain(scen) {
+        const e = EXPLAIN[scen] || EXPLAIN[SCENARIO.IDLE];
+        explainTitle.textContent = e.title;
+        explainBody.textContent = e.body;
+      }
+
+      // Chart.js setup
+      const chartCanvas = document.getElementById('chart');
+      const chart = new Chart(chartCanvas, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Atmospheric shear (m/s)',
+            data: [],
+            borderColor: '#2d5cf0',
+            backgroundColor: 'rgba(45, 92, 240, 0.12)',
+            borderWidth: 1.6,
+            tension: 0.25,
+            pointRadius: 0,
+            fill: true,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: { display: false },
+            y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6b7180', font: { size: 10 } } },
+          },
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        },
+      });
+
+      let chartUpdateAccum = 0;
+      function updateChart(dt) {
+        chartUpdateAccum += dt;
+        if (chartUpdateAccum < 0.1) return;
+        chartUpdateAccum = 0;
+        const labels = state.history.map(h => h.t.toFixed(1));
+        const data = state.history.map(h => h.shear);
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = data;
+        chart.update('none');
+      }
+
+      // ==================================================================
+      // BUTTON HANDLERS
+      // ==================================================================
+      document.querySelectorAll('button[data-act]').forEach(btn => {
+        btn.addEventListener('click', () => trigger(btn.getAttribute('data-act')));
+      });
+
+      // ==================================================================
+      // MAIN LOOP
+      // ==================================================================
+      let lastTs = performance.now();
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        update(dt);
+        draw();
+        updateHUD();
+        updateChart(dt);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+    </script>
+  </body>
+</html>

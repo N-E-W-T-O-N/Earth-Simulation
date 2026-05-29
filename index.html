@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>If Earth Stopped — WebGPU Simulation</title>
+    <!-- styles.css is imported from main.js so Vite rewrites the asset URL
+         under the project's `base: './'` setting in production builds. -->
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+
+    <!-- Loading / WebGPU support banner -->
+    <div id="boot" class="overlay">
+      <div class="boot-card">
+        <h1>If Earth Stopped</h1>
+        <p class="subtitle">A WebGPU + Three.js thought experiment</p>
+        <div class="boot-status" id="boot-status">Initialising renderer…</div>
+        <div class="boot-bar"><div class="boot-bar-fill" id="boot-bar"></div></div>
+        <p class="hint">
+          For best results use Chrome / Edge 113+ on a desktop GPU. WebGL2 is
+          used automatically as a fallback.
+        </p>
+      </div>
+    </div>
+
+    <!-- Telemetry HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-row"><span class="lbl">Scenario</span><span id="hud-scenario">—</span></div>
+      <div class="hud-row"><span class="lbl">Sim time</span><span id="hud-time">0.00 s</span></div>
+      <div class="hud-row"><span class="lbl">Rotation ω</span><span id="hud-omega">7.292e-5 rad/s</span></div>
+      <div class="hud-row"><span class="lbl">Orbital v</span><span id="hud-orbital">29.78 km/s</span></div>
+      <div class="hud-row"><span class="lbl">Equator v_tan</span><span id="hud-vtan">465 m/s</span></div>
+      <div class="hud-row"><span class="lbl">KE (rot)</span><span id="hud-ke-rot">— J</span></div>
+      <div class="hud-row"><span class="lbl">KE (orbit)</span><span id="hud-ke-orb">— J</span></div>
+      <div class="hud-row"><span class="lbl">Atm. shear</span><span id="hud-shear">0 m/s</span></div>
+      <div class="hud-row"><span class="lbl">FPS</span><span id="hud-fps">—</span></div>
+      <div class="hud-row"><span class="lbl">GPU tier</span><span id="hud-tier">—</span></div>
+    </div>
+
+    <!-- Explainer panel -->
+    <aside id="explainer" class="explainer hidden">
+      <h2 id="explain-title">What's happening?</h2>
+      <p id="explain-body">Pick a scenario from the controls to begin.</p>
+    </aside>
+
+    <!-- Scenario buttons -->
+    <div id="controls" class="controls hidden">
+      <button data-scenario="stop-rotation"   class="btn">Stop rotation</button>
+      <button data-scenario="stop-revolution" class="btn">Stop revolution</button>
+      <button data-scenario="stop-both"       class="btn">Stop both</button>
+      <button data-scenario="momentum-change" class="btn">Momentum kick</button>
+      <button data-scenario="reset"           class="btn btn-ghost">Reset</button>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

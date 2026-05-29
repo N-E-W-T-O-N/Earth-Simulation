@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>If Earth Stopped — Live Demo</title>
+    <style>
+      :root {
+        --bg: #05060a;
+        --panel: rgba(12, 16, 28, 0.72);
+        --panel-border: rgba(120, 170, 255, 0.18);
+        --text: #e8ecf3;
+        --muted: #9aa6b8;
+        --accent: #6fb6ff;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+      #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      .hidden { display: none !important; }
+      .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, #0b1020 0%, #03040a 80%); z-index: 20; }
+      .boot-card { width: min(520px, 90vw); padding: 32px 28px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px; backdrop-filter: blur(10px); text-align: center; }
+      .boot-card h1 { margin: 0 0 4px; font-size: 1.6rem; letter-spacing: 0.5px; }
+      .subtitle { margin: 0 0 22px; color: var(--muted); font-size: 0.92rem; }
+      .boot-status { font-size: 0.95rem; margin-bottom: 12px; color: var(--accent); }
+      .boot-bar { height: 4px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+      .boot-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6fb6ff, #b48cff); transition: width 0.4s ease; }
+      .hint { font-size: 0.78rem; color: var(--muted); margin: 18px 0 0; }
+      .hud { position: fixed; top: 14px; left: 14px; padding: 12px 14px; min-width: 240px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(8px); font-size: 0.82rem; line-height: 1.55; z-index: 10; font-variant-numeric: tabular-nums; }
+      .hud-row { display: flex; justify-content: space-between; gap: 16px; }
+      .hud-row .lbl { color: var(--muted); }
+      .explainer { position: fixed; left: 14px; bottom: 18px; width: min(340px, 36vw); padding: 14px 16px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(8px); font-size: 0.86rem; line-height: 1.55; z-index: 10; }
+      .explainer h2 { margin: 0 0 6px; font-size: 0.98rem; color: var(--accent); }
+      .explainer p { margin: 0; color: var(--text); }
+      .controls { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; backdrop-filter: blur(8px); z-index: 10; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+      .btn { appearance: none; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 0.86rem; cursor: pointer; transition: background 0.15s ease, transform 0.05s ease, border-color 0.15s ease; }
+      .btn:hover { background: rgba(111, 182, 255, 0.16); border-color: var(--accent); }
+      .btn:active { transform: translateY(1px); }
+      .btn-ghost { opacity: 0.75; }
+      .lil-gui { --background-color: rgba(12, 16, 28, 0.78) !important; --title-background-color: rgba(20, 28, 48, 0.85) !important; --widget-color: rgba(111, 182, 255, 0.22) !important; --focus-color: rgba(111, 182, 255, 0.6) !important; --hover-color: rgba(111, 182, 255, 0.4) !important; --font-size: 11.5px !important; --width: 260px !important; z-index: 10 !important; }
+      @media (max-width: 640px) { .explainer { display: none; } .hud { font-size: 0.74rem; min-width: 200px; } .btn { padding: 6px 10px; font-size: 0.78rem; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+
+    <div id="boot" class="overlay">
+      <div class="boot-card">
+        <h1>If Earth Stopped</h1>
+        <p class="subtitle">A WebGPU + Three.js thought experiment</p>
+        <div class="boot-status" id="boot-status">Initialising renderer…</div>
+        <div class="boot-bar"><div class="boot-bar-fill" id="boot-bar"></div></div>
+        <p class="hint">For best results use Chrome / Edge 113+ on a desktop GPU. WebGL2 is used automatically as a fallback.</p>
+      </div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-row"><span class="lbl">Scenario</span><span id="hud-scenario">—</span></div>
+      <div class="hud-row"><span class="lbl">Sim time</span><span id="hud-time">0.00 s</span></div>
+      <div class="hud-row"><span class="lbl">Rotation ω</span><span id="hud-omega">7.292e-5 rad/s</span></div>
+      <div class="hud-row"><span class="lbl">Orbital v</span><span id="hud-orbital">29.78 km/s</span></div>
+      <div class="hud-row"><span class="lbl">Equator v_tan</span><span id="hud-vtan">465 m/s</span></div>
+      <div class="hud-row"><span class="lbl">KE (rot)</span><span id="hud-ke-rot">— J</span></div>
+      <div class="hud-row"><span class="lbl">KE (orbit)</span><span id="hud-ke-orb">— J</span></div>
+      <div class="hud-row"><span class="lbl">Atm. shear</span><span id="hud-shear">0 m/s</span></div>
+      <div class="hud-row"><span class="lbl">FPS</span><span id="hud-fps">—</span></div>
+      <div class="hud-row"><span class="lbl">GPU tier</span><span id="hud-tier">—</span></div>
+    </div>
+
+    <aside id="explainer" class="explainer hidden">
+      <h2 id="explain-title">What's happening?</h2>
+      <p id="explain-body">Pick a scenario from the controls to begin.</p>
+    </aside>
+
+    <div id="controls" class="controls hidden">
+      <button data-scenario="stop-rotation"   class="btn">Stop rotation</button>
+      <button data-scenario="stop-revolution" class="btn">Stop revolution</button>
+      <button data-scenario="stop-both"       class="btn">Stop both</button>
+      <button data-scenario="momentum-change" class="btn">Momentum kick</button>
+      <button data-scenario="reset"           class="btn btn-ghost">Reset</button>
+    </div>
+
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.184.0",
+        "three/addons/": "https://esm.sh/three@0.184.0/examples/jsm/",
+        "three/webgpu": "https://esm.sh/three@0.184.0/webgpu",
+        "lil-gui": "https://esm.sh/lil-gui@0.21.0",
+        "stats.js": "https://esm.sh/stats.js@0.17.0"
+      }
+    }
+    </script>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import GUI from 'lil-gui';
+      import Stats from 'stats.js';
+
+      // ====================================================================
+      // CONSTANTS
+      // ====================================================================
+      const PHYS = {
+        EARTH_RADIUS_M: 6.371e6,
+        EARTH_MASS_KG: 5.972e24,
+        EARTH_MOMENT_OF_INERTIA: 8.034e37,
+        EARTH_ANGULAR_SPEED: 7.2921159e-5,
+        EARTH_ORBITAL_SPEED_MS: 29_780,
+      };
+
+      const SCALE = {
+        KM_PER_UNIT: 1_000,
+        EARTH_RADIUS: 6.371,
+        EARTH_ATMO_RADIUS: 6.371 * 1.025,
+        EARTH_CLOUD_RADIUS: 6.371 * 1.008,
+        SUN_RADIUS: 30,
+        SUN_DISTANCE: 1500,
+        SUN_DIRECTION: { x: 0.45, y: 0.35, z: 0.85 },
+      };
+
+      const TIERS = {
+        low:    { label: 'Low',    pixelRatio: 0.75, earthSegments: 64,  cloudSegments: 48,  atmosphereSegments: 48,  particleCount: 4_000,   debrisCount: 200,   enableAtmosphereShader: false, enableNightLights: false, starCount: 2_000 },
+        medium: { label: 'Medium', pixelRatio: 1.0,  earthSegments: 128, cloudSegments: 96,  atmosphereSegments: 64,  particleCount: 25_000,  debrisCount: 800,   enableAtmosphereShader: true,  enableNightLights: true,  starCount: 8_000 },
+        high:   { label: 'High',   pixelRatio: Math.min(1.5, window.devicePixelRatio || 1), earthSegments: 256, cloudSegments: 192, atmosphereSegments: 96,  particleCount: 120_000, debrisCount: 2_500, enableAtmosphereShader: true, enableNightLights: true, starCount: 18_000 },
+        ultra:  { label: 'Ultra',  pixelRatio: window.devicePixelRatio || 1, earthSegments: 512, cloudSegments: 256, atmosphereSegments: 128, particleCount: 400_000, debrisCount: 8_000, enableAtmosphereShader: true, enableNightLights: true, starCount: 40_000 },
+      };
+
+      const TEXTURES = {
+        earthDay:    'https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg',
+        earthNormal: 'https://threejs.org/examples/textures/planets/earth_normal_2048.jpg',
+        earthSpec:   'https://threejs.org/examples/textures/planets/earth_specular_2048.jpg',
+        earthClouds: 'https://threejs.org/examples/textures/planets/earth_clouds_1024.png',
+        earthNight:  'https://threejs.org/examples/textures/planets/earth_lights_2048.png',
+      };
+
+      const SCENARIO = Object.freeze({ IDLE: 'idle', STOP_ROTATION: 'stop-rotation', STOP_REVOLUTION: 'stop-revolution', STOP_BOTH: 'stop-both', MOMENTUM_CHANGE: 'momentum-change' });
+
+      // ====================================================================
+      // LAND MASK
+      // ====================================================================
+      function buildLandSampler(image) {
+        if (!image || !image.width || !image.height) return () => true;
+        let data, w, h;
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width; canvas.height = image.height;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(image, 0, 0);
+          const id = ctx.getImageData(0, 0, image.width, image.height);
+          data = id.data; w = id.width; h = id.height;
+        } catch { return () => true; }
+        return (nx, ny, nz) => {
+          const len = Math.hypot(nx, ny, nz) || 1;
+          nx /= len; ny /= len; nz /= len;
+          const lon = Math.atan2(nz, nx);
+          const lat = Math.asin(Math.max(-1, Math.min(1, ny)));
+          let u = (lon + Math.PI) / (2 * Math.PI);
+          let v = 1 - (lat + Math.PI / 2) / Math.PI;
+          u = u - Math.floor(u);
+          v = Math.max(0, Math.min(0.9999, v));
+          const x = Math.floor(u * w);
+          const y = Math.floor(v * h);
+          return data[(y * w + x) * 4] < 110;
+        };
+      }
+
+      // ====================================================================
+      // RENDERER
+      // ====================================================================
+      async function createRenderer(canvas, { pixelRatio = 1 } = {}) {
+        const nav = navigator;
+        const supportsWebGPU = typeof nav !== 'undefined' && nav.gpu && typeof nav.gpu.requestAdapter === 'function';
+        let renderer = null;
+        let isWebGPU = false;
+        if (supportsWebGPU) {
+          try {
+            const mod = await import('three/webgpu');
+            renderer = new mod.WebGPURenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+            await renderer.init();
+            isWebGPU = true;
+          } catch (err) {
+            console.warn('[renderer] WebGPU init failed, falling back to WebGL2:', err);
+            renderer = null;
+          }
+        }
+        if (!renderer) {
+          renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+        }
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+        renderer.setClearColor(0x05060a, 1);
+        return { renderer, isWebGPU };
+      }
+
+      // ====================================================================
+      // SCENE
+      // ====================================================================
+      function createScene(renderer) {
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x05060a);
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 20_000);
+        camera.position.set(0, SCALE.EARTH_RADIUS * 0.5, SCALE.EARTH_RADIUS * 3.2);
+        camera.lookAt(0, 0, 0);
+        const sun = new THREE.DirectionalLight(0xffffff, 7.5);
+        sun.position.set(SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.x, SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.y, SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.z);
+        scene.add(sun);
+        scene.add(new THREE.HemisphereLight(0x88aaff, 0x223344, 1.2));
+        scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.dampingFactor = 0.07;
+        controls.minDistance = SCALE.EARTH_RADIUS * 1.1; controls.maxDistance = SCALE.EARTH_RADIUS * 30;
+        controls.zoomSpeed = 0.9; controls.rotateSpeed = 0.45;
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+        });
+        return { scene, camera, controls, sunLight: sun };
+      }
+
+      // ====================================================================
+      // SUN MESH + STARS
+      // ====================================================================
+      function createSun() {
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(SCALE.SUN_RADIUS, 64, 32), new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false }));
+        sun.position.set(SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.x, SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.y, SCALE.SUN_DISTANCE * SCALE.SUN_DIRECTION.z);
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(SCALE.SUN_RADIUS * 2.4, 32, 16),
+          new THREE.ShaderMaterial({
+            transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+            uniforms: { uColor: { value: new THREE.Color(0xffd17a) } },
+            vertexShader: `varying vec3 vNormalW; varying vec3 vPositionW; void main() { vNormalW = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vPositionW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+            fragmentShader: `varying vec3 vNormalW; varying vec3 vPositionW; uniform vec3 uColor; void main() { vec3 viewDir = normalize(cameraPosition - vPositionW); float rim = pow(1.0 - max(dot(viewDir, -vNormalW), 0.0), 2.0); gl_FragColor = vec4(uColor, rim * 0.55); }`,
+          })
+        );
+        sun.add(halo);
+        return sun;
+      }
+
+      function createStars(count = 8_000, radius = 8_000) {
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          let u, v, s; do { u = Math.random()*2-1; v = Math.random()*2-1; s = u*u+v*v; } while (s >= 1);
+          const m = 2*Math.sqrt(1-s);
+          positions[i*3+0] = u*m*radius; positions[i*3+1] = v*m*radius; positions[i*3+2] = (1-2*s)*radius;
+          const t = Math.random();
+          colors[i*3+0] = 0.7+0.3*t; colors[i*3+1] = 0.75+0.25*Math.random(); colors[i*3+2] = 0.85+0.15*(1-t);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        return new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }));
+      }
+
+      // ====================================================================
+      // EARTH
+      // ====================================================================
+      const _loader = new THREE.TextureLoader();
+      const _loadTex = (url) => new Promise((res, rej) => _loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; res(t); }, undefined, rej));
+      const _loadLin = (url) => new Promise((res, rej) => _loader.load(url, t => { t.colorSpace = THREE.NoColorSpace; res(t); }, undefined, rej));
+
+      async function createEarth(tier, onProgress = () => {}) {
+        onProgress('Loading Earth textures…', 0.1);
+        const [dayMap, normalMap, specMap, cloudMap, nightMap] = await Promise.all([
+          _loadTex(TEXTURES.earthDay), _loadLin(TEXTURES.earthNormal), _loadLin(TEXTURES.earthSpec), _loadTex(TEXTURES.earthClouds),
+          tier.enableNightLights ? _loadTex(TEXTURES.earthNight) : Promise.resolve(null),
+        ]);
+        onProgress('Building Earth meshes…', 0.5);
+        const groundGeo = new THREE.SphereGeometry(SCALE.EARTH_RADIUS, tier.earthSegments, tier.earthSegments / 2);
+        const texturedMat = new THREE.MeshStandardMaterial({
+          map: dayMap, normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: specMap, roughness: 0.85, metalness: 0.0,
+          emissive: nightMap ? new THREE.Color(0xffd9a0) : new THREE.Color(0x000000),
+          emissiveMap: nightMap || undefined,
+          emissiveIntensity: nightMap ? 1.4 : 0,
+        });
+        const wireframeMat = new THREE.MeshBasicMaterial({ color: 0x6fb6ff, wireframe: true, transparent: true, opacity: 0.65 });
+        const solidMat = new THREE.MeshStandardMaterial({ color: 0x3a6ea5, roughness: 0.7, metalness: 0.0 });
+        const ground = new THREE.Mesh(groundGeo, texturedMat);
+
+        const clouds = new THREE.Mesh(
+          new THREE.SphereGeometry(SCALE.EARTH_CLOUD_RADIUS, tier.cloudSegments, tier.cloudSegments / 2),
+          new THREE.MeshLambertMaterial({ map: cloudMap, transparent: true, opacity: 0.55, depthWrite: false })
+        );
+
+        let atmosphere = null;
+        if (tier.enableAtmosphereShader) {
+          atmosphere = new THREE.Mesh(
+            new THREE.SphereGeometry(SCALE.EARTH_ATMO_RADIUS, tier.atmosphereSegments, tier.atmosphereSegments / 2),
+            new THREE.ShaderMaterial({
+              transparent: true, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending,
+              uniforms: { uSunDir: { value: new THREE.Vector3(1,0,0) }, uIntensity: { value: 1.0 } },
+              vertexShader: `varying vec3 vNormalW; varying vec3 vPositionW; void main() { vNormalW = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vPositionW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+              fragmentShader: `varying vec3 vNormalW; varying vec3 vPositionW; uniform vec3 uSunDir; uniform float uIntensity; void main() { vec3 viewDir = normalize(cameraPosition - vPositionW); float rim = pow(1.0 - max(dot(viewDir, -vNormalW), 0.0), 2.4); float sunFacing = clamp(dot(normalize(-vNormalW), normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0); vec3 col = mix(vec3(0.15, 0.35, 0.85), vec3(0.55, 0.75, 1.0), sunFacing); gl_FragColor = vec4(col, rim * uIntensity); }`,
+            })
+          );
+        }
+
+        const earthPivot = new THREE.Group();
+        earthPivot.add(ground);
+        if (atmosphere) earthPivot.add(atmosphere);
+        earthPivot.rotation.z = THREE.MathUtils.degToRad(23.44);
+        const cloudPivot = new THREE.Group();
+        cloudPivot.add(clouds);
+        earthPivot.add(cloudPivot);
+
+        return {
+          earthPivot, cloudPivot, ground, clouds, atmosphere,
+          specImage: specMap.image || null,
+          update(sunWorldPos) {
+            if (atmosphere) {
+              const sunDirLocal = atmosphere.worldToLocal(sunWorldPos.clone()).normalize();
+              atmosphere.material.uniforms.uSunDir.value.copy(sunDirLocal);
+            }
+          },
+          setStyle(style) {
+            if (style === 'wireframe') { ground.material = wireframeMat; clouds.visible = false; }
+            else if (style === 'solid') { ground.material = solidMat; clouds.visible = false; }
+            else { ground.material = texturedMat; clouds.visible = true; }
+          },
+          dispose() {
+            groundGeo.dispose(); clouds.geometry.dispose(); atmosphere?.geometry.dispose();
+            texturedMat.dispose(); wireframeMat.dispose(); solidMat.dispose();
+            clouds.material.dispose(); atmosphere?.material.dispose();
+            dayMap.dispose(); normalMap.dispose(); specMap.dispose(); cloudMap.dispose(); nightMap?.dispose();
+          },
+        };
+      }
+
+      // ====================================================================
+      // PARTICLES — ATMOSPHERE
+      // ====================================================================
+      function createAtmosphereParticles(count) {
+        const positions = new Float32Array(count * 3), velocities = new Float32Array(count * 3), initial = new Float32Array(count * 3);
+        const released = new Float32Array(count), sizes = new Float32Array(count);
+        for (let i = 0; i < count; i++) {
+          let u,v,s; do { u=Math.random()*2-1; v=Math.random()*2-1; s=u*u+v*v; } while (s >= 1);
+          const m = 2*Math.sqrt(1-s);
+          const yBias = v*m*0.6 + (Math.random()*2-1)*0.12;
+          const n = Math.hypot(u*m, yBias, 1-2*s) || 1;
+          const r = SCALE.EARTH_RADIUS * (1.005 + Math.random()*0.02);
+          positions[i*3+0] = (u*m/n)*r; positions[i*3+1] = (yBias/n)*r; positions[i*3+2] = ((1-2*s)/n)*r;
+          initial[i*3+0]=positions[i*3+0]; initial[i*3+1]=positions[i*3+1]; initial[i*3+2]=positions[i*3+2];
+          sizes[i] = 0.6 + Math.random()*1.4;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+        geo.setAttribute('aReleased', new THREE.BufferAttribute(released, 1));
+        const mat = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+          vertexShader: `attribute float aSize; attribute float aReleased; varying float vReleased; void main() { vReleased=aReleased; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=aSize*(300.0/-mv.z); }`,
+          fragmentShader: `varying float vReleased; void main() { vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5)discard; float a=smoothstep(0.5,0.0,d); vec3 col=mix(vec3(0.55,0.78,1.0),vec3(1.0,0.65,0.35),vReleased); gl_FragColor=vec4(col, a*(vReleased*0.6+0.4)); }`,
+        });
+        const points = new THREE.Points(geo, mat);
+        points.frustumCulled = false;
+        return {
+          points,
+          release(ω, frac = 1.0) {
+            const omega = ω.length(); if (omega < 1e-8) return;
+            const ax = ω.x/omega, ay = ω.y/omega, az = ω.z/omega;
+            const want = Math.floor(count * frac); let n = 0;
+            const ex = 8.0;
+            for (let i = 0; i < count && n < want; i++) {
+              if (released[i] > 0.5) continue;
+              const rx=positions[i*3+0], ry=positions[i*3+1], rz=positions[i*3+2];
+              velocities[i*3+0] = (ay*rz - az*ry) * omega * ex;
+              velocities[i*3+1] = (az*rx - ax*rz) * omega * ex;
+              velocities[i*3+2] = (ax*ry - ay*rx) * omega * ex;
+              released[i] = 1; n++;
+            }
+            geo.attributes.aReleased.needsUpdate = true;
+          },
+          update(dt, earthω) {
+            const drag = Math.exp(-0.18 * dt);
+            const ωx = earthω.x*dt, ωy = earthω.y*dt, ωz = earthω.z*dt;
+            const ωMag = Math.hypot(ωx, ωy, ωz);
+            let cos=1, sin=0, ax=0, ay=1, az=0;
+            if (ωMag > 1e-12) { cos = Math.cos(ωMag); sin = Math.sin(ωMag); ax=ωx/ωMag; ay=ωy/ωMag; az=ωz/ωMag; }
+            for (let i = 0; i < count; i++) {
+              if (released[i] > 0.5) {
+                positions[i*3+0] += velocities[i*3+0]*dt; positions[i*3+1] += velocities[i*3+1]*dt; positions[i*3+2] += velocities[i*3+2]*dt;
+                velocities[i*3+0] *= drag; velocities[i*3+1] *= drag; velocities[i*3+2] *= drag;
+              } else if (ωMag > 1e-12) {
+                const px=positions[i*3+0], py=positions[i*3+1], pz=positions[i*3+2];
+                const kx=ay*pz-az*py, ky=az*px-ax*pz, kz=ax*py-ay*px;
+                const kdotp=ax*px+ay*py+az*pz;
+                positions[i*3+0] = px*cos + kx*sin + ax*kdotp*(1-cos);
+                positions[i*3+1] = py*cos + ky*sin + ay*kdotp*(1-cos);
+                positions[i*3+2] = pz*cos + kz*sin + az*kdotp*(1-cos);
+              }
+            }
+            geo.attributes.position.needsUpdate = true;
+          },
+          reset() { positions.set(initial); velocities.fill(0); released.fill(0); geo.attributes.position.needsUpdate = true; geo.attributes.aReleased.needsUpdate = true; },
+        };
+      }
+
+      // ====================================================================
+      // PARTICLES — DEBRIS (InstancedMesh cubes on Earth's surface)
+      // ====================================================================
+      function createDebris(count, isLand, earthPivot) {
+        const localBase = new Float32Array(count * 3), upDir = new Float32Array(count * 3);
+        const positions = new Float32Array(count * 3), velocities = new Float32Array(count * 3);
+        const released = new Uint8Array(count), scales = new Float32Array(count), releasedQuat = new Float32Array(count * 4);
+
+        const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+        const cubeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xffaa3a), roughness: 0.65, metalness: 0.15, emissive: new THREE.Color(0xffaa3a), emissiveIntensity: 0.18 });
+        const mesh = new THREE.InstancedMesh(cubeGeo, cubeMat, count);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+
+        const SEA_KEEP_PROB = 0.15, SURFACE_GRAV = 0.55, EXAGGERATION = 5.0, BASE_CUBE_SIZE = 0.05;
+        let sizeScalar = 6.0;
+        const _m=new THREE.Matrix4(), _p=new THREE.Vector3(), _q=new THREE.Quaternion(), _s=new THREE.Vector3(), _up=new THREE.Vector3();
+        const _yAxis = new THREE.Vector3(0,1,0);
+
+        function generatePositions() {
+          let placed = 0, attempts = 0;
+          while (placed < count && attempts < count * 30) {
+            attempts++;
+            let u,v,s; do { u=Math.random()*2-1; v=Math.random()*2-1; s=u*u+v*v; } while (s >= 1);
+            const m = 2*Math.sqrt(1-s);
+            const nx=u*m, ny=v*m, nz=1-2*s;
+            const land = isLand ? isLand(nx, ny, nz) : true;
+            if (!land && Math.random() > SEA_KEEP_PROB) continue;
+            const halfSize = (BASE_CUBE_SIZE * sizeScalar / 6.0) * 0.5;
+            const r = SCALE.EARTH_RADIUS + halfSize;
+            localBase[placed*3+0]=nx*r; localBase[placed*3+1]=ny*r; localBase[placed*3+2]=nz*r;
+            upDir[placed*3+0]=nx; upDir[placed*3+1]=ny; upDir[placed*3+2]=nz;
+            positions[placed*3+0]=nx*r; positions[placed*3+1]=ny*r; positions[placed*3+2]=nz*r;
+            scales[placed] = 0.7 + Math.random()*0.6;
+            placed++;
+          }
+          while (placed < count) {
+            let u,v,s; do { u=Math.random()*2-1; v=Math.random()*2-1; s=u*u+v*v; } while (s >= 1);
+            const m = 2*Math.sqrt(1-s);
+            const nx=u*m, ny=v*m, nz=1-2*s;
+            const halfSize = (BASE_CUBE_SIZE * sizeScalar / 6.0) * 0.5;
+            const r = SCALE.EARTH_RADIUS + halfSize;
+            localBase[placed*3+0]=nx*r; localBase[placed*3+1]=ny*r; localBase[placed*3+2]=nz*r;
+            upDir[placed*3+0]=nx; upDir[placed*3+1]=ny; upDir[placed*3+2]=nz;
+            positions[placed*3+0]=nx*r; positions[placed*3+1]=ny*r; positions[placed*3+2]=nz*r;
+            scales[placed] = 0.7 + Math.random()*0.6;
+            placed++;
+          }
+          velocities.fill(0); released.fill(0);
+        }
+        generatePositions();
+
+        return {
+          points: mesh,
+          release(ω) {
+            if (ω.lengthSq() < 1e-16) return;
+            earthPivot.updateMatrixWorld();
+            const e = earthPivot.matrixWorld.elements;
+            const ex=e[12], ey=e[13], ez=e[14];
+            for (let i = 0; i < count; i++) {
+              const rx=positions[i*3+0]-ex, ry=positions[i*3+1]-ey, rz=positions[i*3+2]-ez;
+              velocities[i*3+0] = (ω.y*rz - ω.z*ry) * EXAGGERATION;
+              velocities[i*3+1] = (ω.z*rx - ω.x*rz) * EXAGGERATION;
+              velocities[i*3+2] = (ω.x*ry - ω.y*rx) * EXAGGERATION;
+              const ux=upDir[i*3+0], uy=upDir[i*3+1], uz=upDir[i*3+2];
+              const wupx = e[0]*ux+e[4]*uy+e[8]*uz, wupy = e[1]*ux+e[5]*uy+e[9]*uz, wupz = e[2]*ux+e[6]*uy+e[10]*uz;
+              _up.set(wupx, wupy, wupz).normalize();
+              _q.setFromUnitVectors(_yAxis, _up);
+              releasedQuat[i*4+0]=_q.x; releasedQuat[i*4+1]=_q.y; releasedQuat[i*4+2]=_q.z; releasedQuat[i*4+3]=_q.w;
+              released[i] = 1;
+            }
+          },
+          update(dt) {
+            earthPivot.updateMatrixWorld();
+            const m = earthPivot.matrixWorld.elements;
+            const ex=m[12], ey=m[13], ez=m[14];
+            const size = BASE_CUBE_SIZE * (sizeScalar / 6.0);
+            for (let i = 0; i < count; i++) {
+              let wx, wy, wz, upX=0, upY=0, upZ=0;
+              if (released[i] === 0) {
+                const lx=localBase[i*3+0], ly=localBase[i*3+1], lz=localBase[i*3+2];
+                wx = m[0]*lx+m[4]*ly+m[8]*lz+m[12]; wy = m[1]*lx+m[5]*ly+m[9]*lz+m[13]; wz = m[2]*lx+m[6]*ly+m[10]*lz+m[14];
+                const ux=upDir[i*3+0], uy=upDir[i*3+1], uz=upDir[i*3+2];
+                upX = m[0]*ux+m[4]*uy+m[8]*uz; upY = m[1]*ux+m[5]*uy+m[9]*uz; upZ = m[2]*ux+m[6]*uy+m[10]*uz;
+                positions[i*3+0]=wx; positions[i*3+1]=wy; positions[i*3+2]=wz;
+              } else {
+                const px=positions[i*3+0], py=positions[i*3+1], pz=positions[i*3+2];
+                const dx=ex-px, dy=ey-py, dz=ez-pz;
+                const r = Math.hypot(dx, dy, dz) || 1;
+                velocities[i*3+0] += (dx/r)*SURFACE_GRAV*dt; velocities[i*3+1] += (dy/r)*SURFACE_GRAV*dt; velocities[i*3+2] += (dz/r)*SURFACE_GRAV*dt;
+                wx = px + velocities[i*3+0]*dt; wy = py + velocities[i*3+1]*dt; wz = pz + velocities[i*3+2]*dt;
+                // surface collision
+                const halfSz = size * scales[i] * 0.5;
+                const surfaceR = SCALE.EARTH_RADIUS + halfSz;
+                const rcx = wx-ex, rcy = wy-ey, rcz = wz-ez;
+                const r2 = rcx*rcx + rcy*rcy + rcz*rcz;
+                if (r2 < surfaceR * surfaceR) {
+                  const rlen = Math.sqrt(r2) || 1;
+                  const nx = rcx/rlen, ny = rcy/rlen, nz = rcz/rlen;
+                  wx = ex + nx*surfaceR; wy = ey + ny*surfaceR; wz = ez + nz*surfaceR;
+                  _p.set(wx, wy, wz);
+                  earthPivot.worldToLocal(_p);
+                  localBase[i*3+0]=_p.x; localBase[i*3+1]=_p.y; localBase[i*3+2]=_p.z;
+                  const lpLen = _p.length() || 1;
+                  upDir[i*3+0]=_p.x/lpLen; upDir[i*3+1]=_p.y/lpLen; upDir[i*3+2]=_p.z/lpLen;
+                  velocities[i*3+0]=0; velocities[i*3+1]=0; velocities[i*3+2]=0;
+                  released[i] = 0;
+                  upX=nx; upY=ny; upZ=nz;
+                }
+                positions[i*3+0]=wx; positions[i*3+1]=wy; positions[i*3+2]=wz;
+              }
+              _p.set(wx, wy, wz);
+              if (released[i] === 0) { _up.set(upX, upY, upZ); _q.setFromUnitVectors(_yAxis, _up); }
+              else { _q.set(releasedQuat[i*4+0], releasedQuat[i*4+1], releasedQuat[i*4+2], releasedQuat[i*4+3]); }
+              const sz = size * scales[i];
+              _s.set(sz, sz, sz);
+              _m.compose(_p, _q, _s);
+              mesh.setMatrixAt(i, _m);
+            }
+            mesh.instanceMatrix.needsUpdate = true;
+          },
+          reset() { generatePositions(); },
+          setColor(c) { cubeMat.color.set(c); cubeMat.emissive.set(c); },
+          setSize(s) {
+            sizeScalar = s;
+            const halfSize = (BASE_CUBE_SIZE * sizeScalar / 6.0) * 0.5;
+            for (let i = 0; i < count; i++) {
+              const ux=upDir[i*3+0], uy=upDir[i*3+1], uz=upDir[i*3+2];
+              const r = SCALE.EARTH_RADIUS + halfSize;
+              localBase[i*3+0]=ux*r; localBase[i*3+1]=uy*r; localBase[i*3+2]=uz*r;
+            }
+          },
+        };
+      }
+
+      // ====================================================================
+      // PHYSICS
+      // ====================================================================
+      const VISUAL_OMEGA = 0.12, VISUAL_ORBITAL_OMEGA = 0.012;
+
+      function createPhysics({ earthPivot, cloudPivot, sunMesh }) {
+        const rotationAxis = new THREE.Vector3(0,1,0).applyAxisAngle(new THREE.Vector3(0,0,1), THREE.MathUtils.degToRad(23.44)).normalize();
+        const angularVelocity = rotationAxis.clone().multiplyScalar(VISUAL_OMEGA);
+        const cloudAngularVelocity = rotationAxis.clone().multiplyScalar(VISUAL_OMEGA * 1.05);
+        const earthOrbit = { angle: Math.PI, radius: sunMesh.position.length(), speed: VISUAL_ORBITAL_OMEGA, fallVelocity: new THREE.Vector3(), falling: false };
+        const state = { scenario: SCENARIO.IDLE, simTime: 0, decelProgress: 0, decelTime: 4, initialAngular: angularVelocity.clone(), initialOrbital: earthOrbit.speed, momentumFactor: 1, particlesReleased: false };
+        let atmosphereSys = null, debrisSys = null;
+
+        return {
+          state,
+          wireParticles({ atmosphere, debris }) { atmosphereSys = atmosphere; debrisSys = debris; },
+          detachParticles() { atmosphereSys = null; debrisSys = null; },
+          trigger(scenario, opts = {}) {
+            state.scenario = scenario; state.simTime = 0; state.decelProgress = 0;
+            state.decelTime = opts.decelTime ?? 4;
+            state.initialAngular.copy(angularVelocity);
+            state.initialOrbital = earthOrbit.speed;
+            state.momentumFactor = opts.momentumFactor ?? 1;
+            state.particlesReleased = false;
+            earthOrbit.falling = false; earthOrbit.fallVelocity.set(0,0,0);
+            if (scenario === SCENARIO.MOMENTUM_CHANGE) {
+              angularVelocity.multiplyScalar(state.momentumFactor);
+              cloudAngularVelocity.multiplyScalar(state.momentumFactor);
+              if (Math.abs(state.momentumFactor - 1) > 0.1 && atmosphereSys) {
+                const deltaω = angularVelocity.clone().multiplyScalar(state.momentumFactor - 1);
+                atmosphereSys.release(deltaω, 0.5);
+                debrisSys?.release(deltaω);
+                state.particlesReleased = true;
+              }
+            }
+          },
+          reset() {
+            angularVelocity.copy(rotationAxis).multiplyScalar(VISUAL_OMEGA);
+            cloudAngularVelocity.copy(rotationAxis).multiplyScalar(VISUAL_OMEGA * 1.05);
+            earthOrbit.angle = Math.PI; earthOrbit.speed = VISUAL_ORBITAL_OMEGA;
+            earthOrbit.fallVelocity.set(0,0,0); earthOrbit.falling = false;
+            state.scenario = SCENARIO.IDLE; state.simTime = 0; state.decelProgress = 0; state.particlesReleased = false;
+            earthPivot.position.set(0,0,0);
+            atmosphereSys?.reset(); debrisSys?.reset();
+          },
+          update(dt) {
+            state.simTime += dt;
+            const stoppingRot = state.scenario === SCENARIO.STOP_ROTATION || state.scenario === SCENARIO.STOP_BOTH;
+            if (stoppingRot) {
+              const k = Math.min(1, state.simTime / state.decelTime);
+              const ease = 1 - Math.pow(1-k, 3);
+              angularVelocity.copy(state.initialAngular).multiplyScalar(1 - ease);
+              if (!state.particlesReleased && k > 0.25 && atmosphereSys) {
+                atmosphereSys.release(state.initialAngular.clone(), 1.0);
+                debrisSys?.release(state.initialAngular.clone());
+                state.particlesReleased = true;
+              }
+            }
+            if (angularVelocity.lengthSq() > 1e-12) {
+              const axis = angularVelocity.clone().normalize();
+              earthPivot.rotateOnAxis(axis, angularVelocity.length() * dt);
+            }
+            if (stoppingRot) {
+              const k = Math.min(1, state.simTime / (state.decelTime * 2.5));
+              const ease = 1 - Math.pow(1-k, 3);
+              cloudAngularVelocity.copy(state.initialAngular).multiplyScalar(1 - ease).multiplyScalar(1.05);
+            }
+            if (cloudAngularVelocity.lengthSq() > 1e-12) {
+              const axis = cloudAngularVelocity.clone().normalize();
+              cloudPivot.rotateOnAxis(axis, cloudAngularVelocity.length() * dt);
+            }
+            const stoppingOrb = state.scenario === SCENARIO.STOP_REVOLUTION || state.scenario === SCENARIO.STOP_BOTH;
+            if (stoppingOrb && !earthOrbit.falling) {
+              const k = Math.min(1, state.simTime / state.decelTime);
+              const ease = 1 - Math.pow(1-k, 3);
+              earthOrbit.speed = state.initialOrbital * (1 - ease);
+              if (k >= 1) earthOrbit.falling = true;
+            }
+            if (!earthOrbit.falling) { earthOrbit.angle += earthOrbit.speed * dt; }
+            else {
+              const toSun = sunMesh.position.clone().sub(earthPivot.position);
+              const r2 = toSun.lengthSq();
+              toSun.multiplyScalar(1 / Math.sqrt(r2));
+              const a = 6_000_000 / Math.max(r2, 1);
+              earthOrbit.fallVelocity.addScaledVector(toSun, a * dt);
+              earthPivot.position.addScaledVector(earthOrbit.fallVelocity, dt);
+            }
+            if (atmosphereSys) atmosphereSys.update(dt, angularVelocity);
+            if (debrisSys) debrisSys.update(dt);
+          },
+          getTelemetry() {
+            const omegaFrac = state.initialAngular.lengthSq() > 0 ? angularVelocity.length() / state.initialAngular.length() : 0;
+            const orbFrac = state.initialOrbital > 0 ? earthOrbit.speed / state.initialOrbital : 0;
+            const realω = PHYS.EARTH_ANGULAR_SPEED * (state.scenario === SCENARIO.IDLE ? 1 : omegaFrac);
+            const realOrbV = PHYS.EARTH_ORBITAL_SPEED_MS * (state.scenario === SCENARIO.IDLE ? 1 : orbFrac);
+            const realVtanEq = realω * PHYS.EARTH_RADIUS_M;
+            const keRot = 0.5 * PHYS.EARTH_MOMENT_OF_INERTIA * realω * realω;
+            const keOrb = 0.5 * PHYS.EARTH_MASS_KG * realOrbV * realOrbV;
+            let shear = 0;
+            if (state.scenario === SCENARIO.STOP_ROTATION || state.scenario === SCENARIO.STOP_BOTH) {
+              shear = PHYS.EARTH_ANGULAR_SPEED * PHYS.EARTH_RADIUS_M * (1 - omegaFrac);
+            } else if (state.scenario === SCENARIO.MOMENTUM_CHANGE) {
+              shear = Math.abs(PHYS.EARTH_ANGULAR_SPEED * PHYS.EARTH_RADIUS_M * (state.momentumFactor - 1));
+            }
+            return { scenario: state.scenario, simTime: state.simTime, omega: realω, orbitalSpeed: realOrbV, vTanEquator: realVtanEq, keRot, keOrb, atmosphericShear: shear, falling: earthOrbit.falling };
+          },
+        };
+      }
+
+      // ====================================================================
+      // UI
+      // ====================================================================
+      const EXPLAINER_COPY = {
+        [SCENARIO.IDLE]:            { title: 'Idle — Earth as we know it',   body: 'Earth is spinning once per sidereal day (≈ 23h 56m) and orbiting the Sun at ~29.8 km/s. Pick a scenario below to break the system.' },
+        [SCENARIO.STOP_ROTATION]:   { title: 'Rotation halted',               body: 'The crust is decelerating to zero spin, but anything not bonded to bedrock — buildings, vehicles, the atmosphere, the oceans, and the markers on the surface — keeps its tangential velocity. At the equator that\'s ~465 m/s eastward. The surface markers fly off ballistically along the planet\'s rotation axis to demonstrate Newton\'s first law.' },
+        [SCENARIO.STOP_REVOLUTION]: { title: 'Revolution halted',             body: 'With orbital velocity gone, the only force left is the Sun\'s gravity. Earth begins a roughly 65-day free-fall toward the Sun. Day/night still cycles normally — rotation is unaffected.' },
+        [SCENARIO.STOP_BOTH]:       { title: 'Spin + orbit halted',           body: 'Both the surface inertia release and the orbital collapse play out together. The Sun side of the planet starts to heat dramatically as Earth falls inward and rotation no longer redistributes the heat.' },
+        [SCENARIO.MOMENTUM_CHANGE]: { title: 'Momentum kick',                 body: 'An impulsive change to angular velocity. A factor of 2 doubles the day length; 0.5 halves it. The atmosphere has to catch up either way, with violent winds proportional to the discrepancy.' },
+      };
+
+      function createUI(callbacks) {
+        const bootEl = document.getElementById('boot');
+        const bootStat = document.getElementById('boot-status');
+        const bootBar = document.getElementById('boot-bar');
+        const hudEl = document.getElementById('hud');
+        const controlsEl = document.getElementById('controls');
+        const explainEl = document.getElementById('explainer');
+        const explainT = document.getElementById('explain-title');
+        const explainB = document.getElementById('explain-body');
+        const f = (id) => document.getElementById(id);
+        const hudFields = { scenario: f('hud-scenario'), time: f('hud-time'), omega: f('hud-omega'), orbital: f('hud-orbital'), vtan: f('hud-vtan'), keRot: f('hud-ke-rot'), keOrb: f('hud-ke-orb'), shear: f('hud-shear'), fps: f('hud-fps'), tier: f('hud-tier') };
+
+        const params = { tier: callbacks.initialTierName, decelTime: 4.0, momentumFactor: 2.0, autoRotate: true, showHUD: true, showExplainer: true, earthStyle: 'textured', debrisColor: '#ffaa3a', debrisSize: 6.0 };
+        const gui = new GUI({ title: 'Simulation controls' });
+        const sim = gui.addFolder('Simulation');
+        sim.add(params, 'tier', Object.keys(TIERS)).name('GPU complexity').onChange(v => callbacks.onTierChange(v));
+        sim.add(params, 'decelTime', 0.1, 15, 0.1).name('Decel time (s)');
+        sim.add(params, 'momentumFactor', 0.1, 4.0, 0.05).name('Momentum factor');
+        sim.add(params, 'autoRotate').name('Auto-rotate when idle');
+        const app = gui.addFolder('Appearance');
+        app.add(params, 'earthStyle', ['textured', 'wireframe', 'solid']).name('Earth style').onChange(v => callbacks.onEarthStyle?.(v));
+        app.addColor(params, 'debrisColor').name('Object color').onChange(v => callbacks.onDebrisColor?.(v));
+        app.add(params, 'debrisSize', 1, 20, 0.5).name('Object size').onChange(v => callbacks.onDebrisSize?.(v));
+        const hudF = gui.addFolder('HUD');
+        hudF.add(params, 'showHUD').name('Show HUD').onChange(v => hudEl.classList.toggle('hidden', !v));
+        hudF.add(params, 'showExplainer').name('Show explainer').onChange(v => explainEl.classList.toggle('hidden', !v));
+        hudF.close();
+
+        controlsEl.querySelectorAll('button[data-scenario]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-scenario');
+            if (id === 'reset') { callbacks.onReset(); setExplainer(SCENARIO.IDLE); return; }
+            const map = { 'stop-rotation': SCENARIO.STOP_ROTATION, 'stop-revolution': SCENARIO.STOP_REVOLUTION, 'stop-both': SCENARIO.STOP_BOTH, 'momentum-change': SCENARIO.MOMENTUM_CHANGE };
+            const s = map[id]; if (!s) return;
+            callbacks.onScenario(s, { decelTime: params.decelTime, momentumFactor: params.momentumFactor });
+            setExplainer(s);
+          });
+        });
+
+        function setExplainer(s) { const c = EXPLAINER_COPY[s] || EXPLAINER_COPY[SCENARIO.IDLE]; explainT.textContent = c.title; explainB.textContent = c.body; }
+        function fmt(n, d = 2) { if (!Number.isFinite(n)) return '—'; if (Math.abs(n) >= 1e6 || (Math.abs(n) > 0 && Math.abs(n) < 1e-2)) return n.toExponential(d); return n.toFixed(d); }
+        function fmtE(j) { if (!Number.isFinite(j)) return '—'; if (j === 0) return '0 J'; const e = Math.floor(Math.log10(Math.abs(j))); return `${(j / Math.pow(10, e)).toFixed(2)}e${e} J`; }
+
+        return {
+          params, setExplainer,
+          setBoot(m, p) { if (m) bootStat.textContent = m; if (typeof p === 'number') bootBar.style.width = `${Math.round(p * 100)}%`; },
+          hideBoot() { bootEl.classList.add('hidden'); hudEl.classList.remove('hidden'); controlsEl.classList.remove('hidden'); explainEl.classList.remove('hidden'); },
+          updateHUD(t, fps, tierName, isWebGPU) {
+            hudFields.scenario.textContent = t.scenario;
+            hudFields.time.textContent = `${t.simTime.toFixed(2)} s`;
+            hudFields.omega.textContent = `${t.omega.toExponential(3)} rad/s`;
+            hudFields.orbital.textContent = `${(t.orbitalSpeed / 1000).toFixed(2)} km/s`;
+            hudFields.vtan.textContent = `${fmt(t.vTanEquator, 0)} m/s`;
+            hudFields.keRot.textContent = fmtE(t.keRot);
+            hudFields.keOrb.textContent = fmtE(t.keOrb);
+            hudFields.shear.textContent = `${fmt(t.atmosphericShear, 0)} m/s`;
+            hudFields.fps.textContent = `${fps.toFixed(0)}`;
+            hudFields.tier.textContent = `${TIERS[tierName].label} · ${isWebGPU ? 'WebGPU' : 'WebGL2'}`;
+          },
+        };
+      }
+
+      // ====================================================================
+      // BOOTSTRAP
+      // ====================================================================
+      const canvas = document.getElementById('stage');
+
+      function pickDefaultTier() {
+        const cores = navigator.hardwareConcurrency || 4;
+        const mem = navigator.deviceMemory || 4;
+        if (cores >= 12 && mem >= 8) return 'high';
+        if (cores >= 6) return 'medium';
+        return 'low';
+      }
+
+      const ui = createUI({
+        initialTierName: pickDefaultTier(),
+        onTierChange: (t) => { void rebuildScene(t); },
+        onScenario: (s, opts) => physics?.trigger(s, opts),
+        onReset: () => physics?.reset(),
+        onEarthStyle: (s) => earth?.setStyle(s),
+        onDebrisColor: (c) => debris?.setColor(c),
+        onDebrisSize: (s) => debris?.setSize(s),
+      });
+
+      ui.setBoot('Probing GPU…', 0.05);
+
+      let renderer, isWebGPU, scene, camera, controls, sunLight, sunMesh;
+      let starField = null, earth = null, atmosphere = null, debris = null, physics = null;
+      let currentTierName = ui.params.tier;
+
+      const stats = new Stats();
+      stats.dom.style.display = 'none';
+      document.body.appendChild(stats.dom);
+      let lastFpsSample = 0, smoothedFps = 60;
+
+      async function boot() {
+        try {
+          const tier = TIERS[currentTierName];
+          ui.setBoot(`Initialising renderer (${tier.label})…`, 0.15);
+          ({ renderer, isWebGPU } = await createRenderer(canvas, { pixelRatio: tier.pixelRatio }));
+          ui.setBoot('Building scene…', 0.3);
+          ({ scene, camera, controls, sunLight } = createScene(renderer));
+          sunMesh = createSun(); scene.add(sunMesh);
+          sunLight.position.copy(sunMesh.position);
+          starField = createStars(tier.starCount); scene.add(starField);
+          await buildEarthForTier(tier);
+          ui.setBoot('Ready.', 1.0);
+          setTimeout(() => ui.hideBoot(), 350);
+          ui.setExplainer(SCENARIO.IDLE);
+          requestAnimationFrame(loop);
+        } catch (err) {
+          console.error(err);
+          ui.setBoot(`Init failed: ${err.message || err}`, 1.0);
+        }
+      }
+
+      async function buildEarthForTier(tier) {
+        physics?.detachParticles();
+        if (earth) { scene.remove(earth.earthPivot); earth.dispose(); earth = null; }
+        if (atmosphere) { scene.remove(atmosphere.points); atmosphere.points.geometry.dispose(); atmosphere.points.material.dispose(); atmosphere = null; }
+        if (debris) { scene.remove(debris.points); debris.points.geometry.dispose(); debris.points.material.dispose(); debris.points.dispose?.(); debris = null; }
+        ui.setBoot('Loading textures…', 0.4);
+        earth = await createEarth(tier, (msg, p) => ui.setBoot(msg, 0.4 + p * 0.4));
+        scene.add(earth.earthPivot);
+        ui.setBoot('Spawning particles…', 0.85);
+        atmosphere = createAtmosphereParticles(tier.particleCount);
+        earth.earthPivot.add(atmosphere.points);
+        const isLand = buildLandSampler(earth.specImage);
+        debris = createDebris(tier.debrisCount, isLand, earth.earthPivot);
+        scene.add(debris.points);
+        physics = createPhysics({ earthPivot: earth.earthPivot, cloudPivot: earth.cloudPivot, sunMesh });
+        physics.wireParticles({ atmosphere, debris });
+        physics.reset();
+        earth.setStyle(ui.params.earthStyle);
+        debris.setColor(ui.params.debrisColor);
+        debris.setSize(ui.params.debrisSize);
+      }
+
+      async function rebuildScene(newTierName) {
+        if (newTierName === currentTierName) return;
+        currentTierName = newTierName;
+        const tier = TIERS[newTierName];
+        renderer.setPixelRatio(tier.pixelRatio);
+        if (starField) { scene.remove(starField); starField.geometry.dispose(); starField.material.dispose(); }
+        starField = createStars(tier.starCount); scene.add(starField);
+        await buildEarthForTier(tier);
+      }
+
+      const clock = new THREE.Clock();
+      const _sunPos = new THREE.Vector3();
+
+      function loop(now) {
+        stats.begin();
+        const dt = Math.min(0.05, clock.getDelta());
+        if (now - lastFpsSample > 250) {
+          const fps = 1 / Math.max(1e-3, dt);
+          smoothedFps = smoothedFps * 0.7 + fps * 0.3;
+          lastFpsSample = now;
+        }
+        if (physics) {
+          const effDt = (ui.params.autoRotate || physics.state.scenario !== SCENARIO.IDLE) ? dt : 0;
+          physics.update(effDt);
+        }
+        earth?.update(sunMesh.getWorldPosition(_sunPos));
+        controls.update();
+        if (isWebGPU && renderer.renderAsync) void renderer.renderAsync(scene, camera);
+        else renderer.render(scene, camera);
+        if (physics) {
+          const t = physics.getTelemetry();
+          ui.updateHUD(t, smoothedFps, currentTierName, isWebGPU);
+        }
+        stats.end();
+        requestAnimationFrame(loop);
+      }
+
+      void boot();
+    </script>
+  </body>
+</html>

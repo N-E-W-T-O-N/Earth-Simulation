@@ -1,0 +1,171 @@
+:root {
+  --bg: #05060a;
+  --panel: rgba(12, 16, 28, 0.72);
+  --panel-border: rgba(120, 170, 255, 0.18);
+  --text: #e8ecf3;
+  --muted: #9aa6b8;
+  --accent: #6fb6ff;
+  --warn: #ffb86b;
+  --danger: #ff7a7a;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+.hidden { display: none !important; }
+
+/* Boot overlay */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #0b1020 0%, #03040a 80%);
+  z-index: 20;
+}
+
+.boot-card {
+  width: min(520px, 90vw);
+  padding: 32px 28px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  backdrop-filter: blur(10px);
+  text-align: center;
+}
+
+.boot-card h1 {
+  margin: 0 0 4px;
+  font-size: 1.6rem;
+  letter-spacing: 0.5px;
+}
+
+.subtitle { margin: 0 0 22px; color: var(--muted); font-size: 0.92rem; }
+
+.boot-status { font-size: 0.95rem; margin-bottom: 12px; color: var(--accent); }
+
+.boot-bar {
+  height: 4px;
+  width: 100%;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.boot-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6fb6ff, #b48cff);
+  transition: width 0.4s ease;
+}
+
+.hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 18px 0 0;
+}
+
+/* HUD */
+.hud {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  padding: 12px 14px;
+  min-width: 240px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  z-index: 10;
+  font-variant-numeric: tabular-nums;
+}
+.hud-row { display: flex; justify-content: space-between; gap: 16px; }
+.hud-row .lbl { color: var(--muted); }
+
+/* Explainer — bottom-left so it doesn't fight the lil-gui panel in the top-right. */
+.explainer {
+  position: fixed;
+  left: 14px;
+  bottom: 18px;
+  width: min(340px, 36vw);
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  z-index: 10;
+}
+.explainer h2 { margin: 0 0 6px; font-size: 0.98rem; color: var(--accent); }
+.explainer p  { margin: 0; color: var(--text); }
+
+/* Controls */
+.controls {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  z-index: 10;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 92vw;
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.04);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.05s ease, border-color 0.15s ease;
+}
+.btn:hover { background: rgba(111, 182, 255, 0.16); border-color: var(--accent); }
+.btn:active { transform: translateY(1px); }
+.btn-ghost { opacity: 0.75; }
+
+/* lil-gui re-skin to match */
+.lil-gui {
+  --background-color: rgba(12, 16, 28, 0.78) !important;
+  --title-background-color: rgba(20, 28, 48, 0.85) !important;
+  --widget-color: rgba(111, 182, 255, 0.22) !important;
+  --focus-color: rgba(111, 182, 255, 0.6) !important;
+  --hover-color: rgba(111, 182, 255, 0.4) !important;
+  --font-size: 11.5px !important;
+  --width: 260px !important;
+  z-index: 10 !important;
+}
+
+@media (max-width: 640px) {
+  .explainer { display: none; }
+  .hud { font-size: 0.74rem; min-width: 200px; }
+  .btn { padding: 6px 10px; font-size: 0.78rem; }
+}
